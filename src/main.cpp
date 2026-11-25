@@ -96,6 +96,7 @@ struct Settings {
     int osdPos = 1;    // 0 左上 1 上中 2 右上 3 左下 4 下中 5 右下
     int osdSel = -1;   // -1 全部显示器，否则为显示器序号
     bool autostart = false;
+    bool lite = false; // 轻量模式：启动后仅托盘 + 热键 + 调节条，不显示主窗口
 };
 static Settings g_set;
 
@@ -137,6 +138,7 @@ static void LoadSettings() {
     if (pos < 0 || pos > 5) pos = 1;
     g_set.osdPos = pos;
     g_set.osdSel = GetPrivateProfileIntW(L"Luma", L"osdsel", -1, f.c_str());
+    g_set.lite = GetPrivateProfileIntW(L"Luma", L"lite", 0, f.c_str()) != 0;
 }
 
 static void SaveSettings() {
@@ -153,6 +155,8 @@ static void SaveSettings() {
     WritePrivateProfileStringW(L"Luma", L"osdpos", v, f.c_str());
     swprintf(v, 8, L"%d", g_set.osdSel);
     WritePrivateProfileStringW(L"Luma", L"osdsel", v, f.c_str());
+    swprintf(v, 8, L"%d", g_set.lite ? 1 : 0);
+    WritePrivateProfileStringW(L"Luma", L"lite", v, f.c_str());
 }
 
 static const wchar_t* kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -615,6 +619,7 @@ struct CfgLayout {
     D2D1_RECT_F hkToggle[3];
     D2D1_RECT_F hkChip[3];
     D2D1_RECT_F autoToggle;
+    D2D1_RECT_F liteToggle;
     D2D1_RECT_F pos[6];
     D2D1_RECT_F footerBtn;
 };
@@ -637,8 +642,9 @@ static CfgLayout LayoutCfg() {
         L.hkToggle[i] = {togL, ys[i] + 4.f, togR, ys[i] + 24.f};
     }
     L.autoToggle = {togL, 274.f, togR, 294.f};
+    L.liteToggle = {togL, 304.f, togR, 324.f};
     float xs[3] = {256.f, 418.f, 580.f};
-    float gy[2] = {350.f, 390.f};
+    float gy[2] = {372.f, 412.f};
     for (int r = 0; r < 2; ++r)
         for (int c = 0; c < 3; ++c) L.pos[r * 3 + c] = {xs[c], gy[r], xs[c] + 148.f, gy[r] + 32.f};
     L.footerBtn = {0.f, 0.f, 0.f, 0.f};
@@ -849,7 +855,7 @@ static void DrawTipCard() {
 static void DrawCfg() {
     CfgLayout L = LayoutCfg();
     float cardTop = kRowsTop;
-    D2D1_RECT_F card = {kContL, cardTop, kContR, cardTop + 348.f};
+    D2D1_RECT_F card = {kContL, cardTop, kContR, cardTop + 370.f};
     FillRound(card, 8.f, kRowBg);
     StrokeRound(card, 8.f, kRowBorder, 1.f);
 
@@ -877,10 +883,13 @@ static void DrawCfg() {
     TextIn(L"开机自启", g_tfName, {inL, 272.f, inL + 300.f, 300.f}, kText);
     DrawToggle(L.autoToggle, g_set.autostart, g_hoverCtl == 3);
 
-    g_brush->SetColor(kDivider);
-    g_dc->DrawLine(D2D1_POINT_2F{inL, 312.f}, D2D1_POINT_2F{kContR - 24.f, 312.f}, g_brush, 1.f);
+    TextIn(L"轻量模式（下次启动只驻留托盘）", g_tfName, {inL, 302.f, inL + 360.f, 326.f}, kText);
+    DrawToggle(L.liteToggle, g_set.lite, g_hoverCtl == 4);
 
-    SectionHeader(L"调节条出现位置", inL, 318.f, 300.f);
+    g_brush->SetColor(kDivider);
+    g_dc->DrawLine(D2D1_POINT_2F{inL, 338.f}, D2D1_POINT_2F{kContR - 24.f, 338.f}, g_brush, 1.f);
+
+    SectionHeader(L"调节条出现位置", inL, 344.f, 300.f);
     for (int i = 0; i < 6; ++i) {
         bool sel = (g_set.osdPos == i);
         bool hover = (g_hoverCtl == 10 + i);
@@ -1429,6 +1438,7 @@ static void OnMainMouseMove(int x, int y, bool leave) {
         if (g_page == PG_SETTINGS) {
             CfgLayout L = LayoutCfg();
             if (in(L.autoToggle)) ctl = 3;
+            else if (in(L.liteToggle)) ctl = 4;
             else {
                 for (int i = 0; i < 3; ++i)
                     if (in(L.hkToggle[i])) { ctl = i; break; }
@@ -1512,6 +1522,12 @@ static void OnMainClick(int x, int y) {
         if (in(L.autoToggle)) {
             g_set.autostart = !g_set.autostart;
             SetAutoStart(g_set.autostart);
+            InvalidateRect(g_hwnd, nullptr, FALSE);
+            return;
+        }
+        if (in(L.liteToggle)) {
+            g_set.lite = !g_set.lite;
+            SaveSettings();
             InvalidateRect(g_hwnd, nullptr, FALSE);
             return;
         }
@@ -1992,15 +2008,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
     }
 
     UpdateWindowSize();
-#ifdef LUMA_BACKGROUND
-    // 后台轻量版：默认不显示主窗口，仅常驻托盘 + 全局热键 + 迷你调节条
-    (void)cmd;
-#else
-    if (!(cmd && wcsstr(cmd, L"--background"))) {
+    // 轻量模式：启动后不显示主窗口，仅常驻托盘 + 全局热键 + 迷你调节条；
+    // 也可用命令行 --background 临时以轻量模式启动。
+    bool startHidden = g_set.lite || (cmd && wcsstr(cmd, L"--background"));
+    if (!startHidden) {
         ShowWindow(hwnd, SW_SHOWNORMAL);
         UpdateWindow(hwnd);
     }
-#endif
 
     ApplyHotkeys();
     AddTray();
