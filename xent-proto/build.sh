@@ -7,6 +7,7 @@ set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${1:-$HOME/.cache/luma-xent/fluxent}"
 XSDK="${XSDK:-C:\\msys64\\ucrt64}"
+XMAKE="${XMAKE:-xmake}"
 
 if [ ! -d "$WORK/.git" ]; then
   mkdir -p "$(dirname "$WORK")"
@@ -45,7 +46,7 @@ if 'target("luma_proto")' not in s:
     add_includedirs("include")
     add_includedirs("examples/luma_proto")
     add_files("examples/luma_proto/**.c")
-    add_syslinks("dxva2", "dwmapi", "shell32", "ole32", "oleaut32", "user32", "gdi32")
+    add_syslinks("dxva2", "dwmapi", "shell32", "gdiplus", "ole32", "oleaut32", "user32", "gdi32")
     if is_plat("mingw") then
         add_ldflags("-Wl,--subsystem,windows", "-Wl,--gc-sections", { force = true })
     end
@@ -57,6 +58,6 @@ target_end()
     print('added target luma_proto')
 PY
 
-xmake f -p mingw -a x86_64 -m release --sdk="$XSDK" -y
-xmake -y luma_proto
+"$XMAKE" f -p mingw -a x86_64 -m release --sdk="$XSDK" -y
+"$XMAKE" -y luma_proto
 echo "built: $WORK/build/mingw/x86_64/release/luma_proto.exe"

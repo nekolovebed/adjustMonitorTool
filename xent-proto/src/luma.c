@@ -1,4 +1,5 @@
 #include "ddc.h"
+#include "osd.h"
 
 #include <fluxent/fluxent.h>
 #include <fluxent/flux_app.h>
@@ -30,11 +31,14 @@ enum
 	M_POS,
 	M_HK_UP,
 	M_HK_DOWN,
+	M_REFRESH,
 };
 
 static FluxApp *g_app = NULL;
 static HWND      g_main = NULL;
 static LumaMon  *g_model = NULL;
+
+void luma_notify_changed(void) { if (g_app) flux_app_post(g_app, xtk_msg(M_REFRESH)); }
 
 /* ---------------- 设置持久化 ---------------- */
 
@@ -132,8 +136,8 @@ static void tray_menu(HWND hwnd)
 			SetForegroundWindow(g_main);
 		}
 		break;
-	case 2 : post(M_HK_UP); break;
-	case 3 : post(M_HK_DOWN); break;
+	case 2 : osd_nudge(5); break;
+	case 3 : osd_nudge(-5); break;
 	case 4 : if (g_main) PostMessageW(g_main, WM_CLOSE, 0, 0); break;
 	default : break;
 	}
@@ -144,13 +148,9 @@ static LRESULT CALLBACK tray_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 	switch (msg)
 	{
 	case WM_HOTKEY :
-		if (wp == 1) post(M_HK_UP);
-		else if (wp == 2) post(M_HK_DOWN);
-		else if (wp == 3 && g_main)
-		{
-			ShowWindow(g_main, SW_SHOW);
-			SetForegroundWindow(g_main);
-		}
+		if (wp == 1) osd_nudge(5);
+		else if (wp == 2) osd_nudge(-5);
+		else if (wp == 3) osd_show();
 		return 0;
 	case WM_TRAYMSG :
 		if (LOWORD(lp) == WM_LBUTTONUP && g_main)
@@ -192,6 +192,7 @@ static DWORD WINAPI tray_thread(LPVOID param)
 	nid.hIcon            = LoadIconW(NULL, IDI_APPLICATION);
 	wcscpy(nid.szTip, L"Luma (Xent)");
 	Shell_NotifyIconW(NIM_ADD, &nid);
+	osd_start(g_model);
 
 	MSG msg;
 	while (GetMessageW(&msg, NULL, 0, 0) > 0)
@@ -258,6 +259,8 @@ static void update(void *model, XtkMsg msg)
 		break;
 	case M_HK_DOWN :
 		if (m->n > 0) luma_ddc_set(m, 0, m->bright[0] - 5);
+		break;
+	case M_REFRESH :
 		break;
 	default : break;
 	}
