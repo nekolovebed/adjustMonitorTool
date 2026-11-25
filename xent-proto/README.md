@@ -1,0 +1,36 @@
+# Luma · Xent（Fluxent）原型
+
+用轻量原生 C 框架 **Project Xent / Fluxent** 重做 Luma 的实验原型。保留“单文件、无重运行时”的轻量路线，同时用它的 XTK 控件省去手写 D2D 布局。
+
+- 技术栈：Fluxent = Win32 + Direct2D + DirectWrite + DirectComposition（C23）。
+- 体积：`luma_proto.exe` 约 **1.14 MB**（静态、无运行库）。
+- 对比：原生自写 D2D 版 ~478 KB；WinUI3 自包含 ~161 MB。
+
+## 已实现
+- 设置式两栏：左侧导航（显示器 / 设置 / 关于）+ 内容卡片，Mica 背景，自绘深色标题栏（已避免系统强调色染蓝）。
+- 显示器列表 + 滑杆，走 **DDC/CI** 真实读写亮度。
+- 设置页：快捷键展示、开机自启（HKCU Run，值名 `LumaXent`）、轻量模式、调节条出现位置；持久化到 `%APPDATA%\Luma\settings.ini`。
+- 托盘图标 + 右键菜单（显示 / 亮度 ±5% / 退出）。
+- 全局热键：`Ctrl+Alt+↑/↓` 调亮度、`Ctrl+Alt+B` 显示窗口。
+- 深色标题栏：`FLUX_THEME_DARK` + DWM `CAPTION/TEXT/BORDER_COLOR`，避免“强调色标题栏”。
+
+## 未完成（相对正式版）
+- 迷你调节条（OSD 浮层）尚未在 Xent 上实现（Fluxent 单窗口模型，需要另开一个普通 Win32 顶层窗口来画）。
+- 多显示器并行读写未做压力测试；热键自定义未接。
+- 单实例互斥未加。
+
+## 构建
+依赖：`git`、[xmake](https://xmake.io)（3.1+）、C23 编译器（MSYS2 ucrt64 的 gcc 15 可用）。
+
+```bash
+# 默认会 clone Fluxent 到 ~/.cache/luma-xent/fluxent 并打好必要补丁
+XSDK="C:\\msys64\\ucrt64" bash xent-proto/build.sh
+# 产物: <WORK>/build/mingw/x86_64/release/luma_proto.exe
+```
+
+### 需要打的补丁（脚本已自动处理，说明备查）
+1. 用 **v0.3.3** tag（`main` 分支超前，引用了未发布的 `xent_collapsed`）。
+2. GCC 15 的 C23 默认把“不兼容指针/隐式声明”当错误 → 加 `-Wno-error=incompatible-pointer-types` 等。
+3. GNU `ld` 不认 `-Wl,--icf=safe`（lld 参数）→ 去掉。
+
+> 架构：`src/ddc.c` 是 DDC/CI 后端（P/Invoke 风格 C），`src/luma.c` 是 XTK 声明式界面 + 托盘/热键线程 + 设置持久化。
