@@ -1,3 +1,4 @@
 bin/
 obj/
 *.user
+luma_winui.log

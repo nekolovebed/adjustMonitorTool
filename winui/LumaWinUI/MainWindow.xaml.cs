@@ -44,4 +44,11 @@ public sealed partial class MainWindow : Window
         PageSettings.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
         PageAbout.Visibility = tag == "about" ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private void Rescan_Click(object sender, RoutedEventArgs e)
+    {
+        Brightness.Refresh();
+        Monitors.Clear();
+        foreach (var d in Brightness.List) Monitors.Add(new MonitorVm(d));
+    }
 }

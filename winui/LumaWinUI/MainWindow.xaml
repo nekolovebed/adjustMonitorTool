@@ -45,6 +45,7 @@
                     <StackPanel Spacing="14">
                         <TextBlock Text="显示器" FontFamily="Segoe UI Variable Display" FontSize="28" FontWeight="SemiBold"/>
                         <TextBlock Text="拖动滑杆或滚轮调节每台显示器的亮度" Opacity="0.6" FontSize="12"/>
+                        <Button Content="重新扫描显示器" Click="Rescan_Click" HorizontalAlignment="Left"/>
                         <ItemsControl x:Name="MonitorList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="local:MonitorVm">

@@ -41,10 +41,33 @@ public static class Brightness
 
         EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMon, IntPtr hdc, IntPtr rect, IntPtr data) =>
         {
+            // 某些机器上 GetNumberOfPhysicalMonitorsFromHMONITOR 第一次返回 0，需要重试
             uint n = 0;
-            if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMon, out n) || n == 0) return true;
-            var arr = new PHYSICAL_MONITOR[n];
-            if (!GetPhysicalMonitorsFromHMONITOR(hMon, n, arr)) return true;
+            for (int a = 0; a < 5 && n == 0; a++)
+            {
+                if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMon, out n) || n == 0)
+                {
+                    n = 0;
+                    System.Threading.Thread.Sleep(150);
+                }
+            }
+            if (n == 0) return true;
+
+            PHYSICAL_MONITOR[] arr = null!;
+            bool got = false;
+            for (int a = 0; a < 6 && !got; a++)
+            {
+                arr = new PHYSICAL_MONITOR[n];
+                // 某些机器第一次 GetPhysicalMonitorsFromHMONITOR 返回成功但句柄为 0，需重试
+                if (GetPhysicalMonitorsFromHMONITOR(hMon, n, arr) && arr.Length > 0 && arr[0].hPhysicalMonitor != IntPtr.Zero)
+                {
+                    got = true;
+                    break;
+                }
+                System.Threading.Thread.Sleep(150);
+            }
+            if (!got) return true;
+
             _arrays.Add(arr);
             for (int i = 0; i < arr.Length; i++)
             {
@@ -66,8 +89,8 @@ public static class Brightness
             if (c > 0) d.Name = d.Name + " (" + (c + 1) + ")";
         }
 
-        bool anyControllable = _list.Exists(d => d.Controllable);
-        if (!anyControllable) AddWmiInternalIfAny();
+        // 完全没有物理显示器时，才回退用 WMI 内置屏（避免外接屏读取超时时误加 ghost 内置屏）
+        if (_list.Count == 0) AddWmiInternalIfAny();
     }
 
     private static void AddWmiInternalIfAny()
@@ -105,7 +128,8 @@ public static class Brightness
     private static void ReadDdc(Display d)
     {
         if (d.hPhysical == IntPtr.Zero) { d.Controllable = false; return; }
-        for (int attempt = 0; attempt < 5; attempt++)
+        System.Threading.Thread.Sleep(60);
+        for (int attempt = 0; attempt < 9; attempt++)
         {
             if (GetVCPFeatureAndVCPFeatureReply(d.hPhysical, VCP_BRIGHTNESS, IntPtr.Zero, out uint cur, out uint max) && max > 0)
             {
@@ -115,7 +139,7 @@ public static class Brightness
                 d.Controllable = true;
                 return;
             }
-            System.Threading.Thread.Sleep(40);
+            System.Threading.Thread.Sleep(80);
         }
         d.Controllable = false;
     }
