@@ -37,6 +37,7 @@ static const IID kIID_IDWriteFactory = {0xb859ee5a, 0xd838, 0x4b5b, {0xa2, 0xe8,
 // ---------------------------------------------------------------------------
 static const wchar_t* kClassName = L"LumaBrightWnd";
 static const wchar_t* kOsdClass = L"LumaOsdWnd";
+static const wchar_t* kMenuClass = L"LumaMenuWnd";
 static const UINT WM_TRAY = WM_APP + 1;
 
 static const UINT TIMER_POLL = 1;
@@ -46,32 +47,40 @@ static const UINT TIMER_OSD = 3;
 static const UINT HK_COUNT = 3;
 static const UINT HK_ID_BASE = 1;
 
-static const float kWidth = 404.f;
-static const float kPad = 12.f;
-static const float kRowH = 74.f;
-static const float kGap = 8.f;
-static const float kFooterH = 34.f;
+static const float kWidth = 420.f;
+static const float kPad = 20.f;
+static const float kRowH = 78.f;
+static const float kGap = 10.f;
+static const float kFooterH = 40.f;
+static const float kHeaderH = 58.f;
+static const float kBottomPad = 12.f;
 
 static const float kCardTop = 12.f;
-static const float kCardH = 284.f;
+static const float kCardH = 300.f;
 
-// 迷你调节条（还原 Win11 原生浮层形态）
-static const float kOsdW = 340.f;
-static const float kOsdH = 68.f;
+// 迷你调节条（Win11 Fluent 浮层）
+static const float kOsdW = 344.f;
+static const float kOsdH = 72.f;
 static const float kOsdRadius = 8.f;
-static const float kOsdRow = 34.f;
+static const float kOsdRow = 36.f;
 
-static const D2D1_COLOR_F kText = {1.f, 1.f, 1.f, 0.94f};
-static const D2D1_COLOR_F kTextDim = {1.f, 1.f, 1.f, 0.55f};
-static const D2D1_COLOR_F kTextFaint = {1.f, 1.f, 1.f, 0.36f};
-static const D2D1_COLOR_F kRowBg = {1.f, 1.f, 1.f, 0.045f};
-static const D2D1_COLOR_F kRowHover = {1.f, 1.f, 1.f, 0.085f};
-static const D2D1_COLOR_F kRowBorder = {1.f, 1.f, 1.f, 0.07f};
-static const D2D1_COLOR_F kTrack = {1.f, 1.f, 1.f, 0.20f};
-static const D2D1_COLOR_F kTrackLight = {1.f, 1.f, 1.f, 0.50f};
+// ---- Win11 Fluent 深色设计令牌 ----
+static const D2D1_COLOR_F kText = {1.f, 1.f, 1.f, 0.96f};
+static const D2D1_COLOR_F kTextDim = {1.f, 1.f, 1.f, 0.78f};
+static const D2D1_COLOR_F kTextFaint = {1.f, 1.f, 1.f, 0.55f};
+static const D2D1_COLOR_F kTextDisabled = {1.f, 1.f, 1.f, 0.36f};
+static const D2D1_COLOR_F kRowBg = {1.f, 1.f, 1.f, 0.055f};
+static const D2D1_COLOR_F kRowHover = {1.f, 1.f, 1.f, 0.090f};
+static const D2D1_COLOR_F kRowBorder = {1.f, 1.f, 1.f, 0.080f};
+static const D2D1_COLOR_F kCtrlBg = {1.f, 1.f, 1.f, 0.055f};
+static const D2D1_COLOR_F kCtrlBgHover = {1.f, 1.f, 1.f, 0.10f};
+static const D2D1_COLOR_F kCtrlStroke = {1.f, 1.f, 1.f, 0.09f};
+static const D2D1_COLOR_F kDivider = {1.f, 1.f, 1.f, 0.07f};
+static const D2D1_COLOR_F kTrack = {1.f, 1.f, 1.f, 0.35f};
+static const D2D1_COLOR_F kTrackLight = {1.f, 1.f, 1.f, 0.55f};
 static const D2D1_COLOR_F kThumb = {1.f, 1.f, 1.f, 1.f};
-static const D2D1_COLOR_F kBgFallback = {0.086f, 0.086f, 0.094f, 1.f};
-static const D2D1_COLOR_F kOsdPanel = {0.173f, 0.176f, 0.180f, 0.97f};
+static const D2D1_COLOR_F kBgFallback = {0.102f, 0.102f, 0.110f, 1.f};
+static const D2D1_COLOR_F kOsdPanel = {0.184f, 0.184f, 0.196f, 0.97f};
 
 // ---------------------------------------------------------------------------
 // 设置
@@ -209,6 +218,10 @@ static IDWriteTextFormat* g_tfPct = nullptr;
 static IDWriteTextFormat* g_tfSmall = nullptr;
 static IDWriteTextFormat* g_tfTiny = nullptr;
 static IDWriteTextFormat* g_tfBig = nullptr;
+static IDWriteTextFormat* g_tfTitle = nullptr;
+static IDWriteTextFormat* g_tfSub = nullptr;
+static IDWriteTextFormat* g_tfValue = nullptr;
+static IDWriteTextFormat* g_tfChip = nullptr;
 static IDWriteInlineObject* g_ellipsis = nullptr;
 
 struct Surface {
@@ -220,6 +233,7 @@ struct Surface {
 };
 static Surface g_sMain;
 static Surface g_sOsd;
+static Surface g_sMenu;
 
 struct RowBox {
     float top = 0;
@@ -246,6 +260,23 @@ static DWORD g_lastWrite[16] = {};
 
 static NOTIFYICONDATAW g_nid = {};
 static bool g_trayAdded = false;
+
+// 托盘自定义菜单（Win11 Fluent 圆角菜单）
+static HWND g_menu = nullptr;
+static int g_menuHover = -1;
+static float g_menuScale = 1.f;
+struct MenuTimItem {
+    const wchar_t* label;
+    int cmd;      // 0 表示分隔线
+};
+static const MenuTimItem kMenuItems[] = {
+    {L"显示窗口", 1}, {L"亮度调节条", 2}, {nullptr, 0}, {L"亮度 +5%", 3},
+    {L"亮度 -5%", 4}, {nullptr, 0}, {L"设置", 6}, {L"退出", 5},
+};
+static const int kMenuItemH = 34;
+static const int kMenuSepH = 9;
+static const int kMenuPadY = 6;
+static const int kMenuW = 200;
 
 // ---------------------------------------------------------------------------
 // 小工具
@@ -313,10 +344,10 @@ static std::wstring ComboText(const Hotkey& hk) {
 }
 
 static float CalcClientHeight() {
-    if (g_settingsView) return kCardTop + kCardH + 8.f + kFooterH;
+    if (g_settingsView) return kHeaderH + kCardH + kBottomPad + kFooterH;
     int n = (int)BrightList().size();
-    if (n <= 0) return kPad + 84.f + kFooterH;
-    return kPad + n * kRowH + (n - 1) * kGap + kFooterH;
+    if (n <= 0) return kHeaderH + 84.f + kBottomPad + kFooterH;
+    return kHeaderH + n * kRowH + (n - 1) * kGap + kBottomPad + kFooterH;
 }
 
 // 列表里第一行是“全部显示器”（仅当有两块以上屏），其余为各显示器
@@ -347,7 +378,7 @@ static const wchar_t* OsdRowName(int row) {
 
 static float OsdHeight() {
     if (!g_osdList) return kOsdH;
-    return kOsdH + 6.f + OsdRowCount() * kOsdRow + 6.f;
+    return kOsdH + 4.f + OsdRowCount() * kOsdRow + 8.f;
 }
 
 static void LoadAccent() {
@@ -369,9 +400,10 @@ static void LoadAccent() {
     g_accent = def;
 }
 
-static IDWriteTextFormat* MakeFormat(float size, DWRITE_FONT_WEIGHT weight, DWRITE_TEXT_ALIGNMENT align) {
+static IDWriteTextFormat* MakeFormat(const wchar_t* family, float size, DWRITE_FONT_WEIGHT weight,
+                                     DWRITE_TEXT_ALIGNMENT align) {
     IDWriteTextFormat* f = nullptr;
-    if (FAILED(g_writeFactory->CreateTextFormat(L"Segoe UI Variable Text", nullptr, weight, DWRITE_FONT_STYLE_NORMAL,
+    if (FAILED(g_writeFactory->CreateTextFormat(family, nullptr, weight, DWRITE_FONT_STYLE_NORMAL,
                                                 DWRITE_FONT_STRETCH_NORMAL, size, L"zh-CN", &f)))
         return nullptr;
     f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
@@ -394,6 +426,7 @@ static void ReleaseGraphics() {
     if (g_dc) g_dc->SetTarget(nullptr);
     DestroySurface(g_sMain);
     DestroySurface(g_sOsd);
+    DestroySurface(g_sMenu);
     if (g_brush) { g_brush->Release(); g_brush = nullptr; }
     if (g_dc) { g_dc->Release(); g_dc = nullptr; }
     if (g_d2dDevice) { g_d2dDevice->Release(); g_d2dDevice = nullptr; }
@@ -463,11 +496,18 @@ static bool CreateGraphics() {
     if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, kIID_ID2D1Factory1, nullptr, (void**)&g_d2dFactory)))
         return false;
 
-    g_tfName = MakeFormat(13.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING);
-    g_tfPct = MakeFormat(13.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_TRAILING);
-    g_tfSmall = MakeFormat(11.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING);
-    g_tfTiny = MakeFormat(11.f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER);
-    g_tfBig = MakeFormat(20.f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_TRAILING);
+    g_tfTitle = MakeFormat(L"Segoe UI Variable Display", 19.f, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                           DWRITE_TEXT_ALIGNMENT_LEADING);
+    g_tfSub = MakeFormat(L"Segoe UI Variable Text", 13.f, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                         DWRITE_TEXT_ALIGNMENT_LEADING);
+    g_tfName = MakeFormat(L"Segoe UI Variable Text", 14.f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING);
+    g_tfPct = MakeFormat(L"Segoe UI Variable Text", 14.f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_TRAILING);
+    g_tfSmall = MakeFormat(L"Segoe UI Variable Text", 12.f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING);
+    g_tfTiny = MakeFormat(L"Segoe UI Variable Text", 11.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER);
+    g_tfBig = MakeFormat(L"Segoe UI Variable Display", 20.f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_TRAILING);
+    g_tfValue = MakeFormat(L"Segoe UI Variable Display", 20.f, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                           DWRITE_TEXT_ALIGNMENT_TRAILING);
+    g_tfChip = MakeFormat(L"Segoe UI Variable Text", 11.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER);
     if (g_tfName && g_writeFactory->CreateEllipsisTrimmingSign(g_tfName, &g_ellipsis) == S_OK && g_ellipsis) {
         DWRITE_TRIMMING trim = {DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
         g_tfName->SetTrimming(&trim, g_ellipsis);
@@ -528,6 +568,11 @@ static bool CreateGraphics() {
     GetClientRect(g_osd, &rc);
     if (!CreateSurface(g_sOsd, g_osd, (UINT)rc.right, (UINT)(rc.bottom > 0 ? rc.bottom : 1))) return false;
 
+    if (g_menu) {
+        GetClientRect(g_menu, &rc);
+        if (!CreateSurface(g_sMenu, g_menu, (UINT)rc.right, (UINT)(rc.bottom > 0 ? rc.bottom : 1))) return false;
+    }
+
     D2D1_STROKE_STYLE_PROPERTIES ssp = {};
     ssp.startCap = D2D1_CAP_STYLE_ROUND;
     ssp.endCap = D2D1_CAP_STYLE_ROUND;
@@ -541,7 +586,7 @@ static bool CreateGraphics() {
 static void ComputeRows() {
     g_rows.clear();
     int n = (int)BrightList().size();
-    float y = kPad;
+    float y = kHeaderH;
     for (int i = 0; i < n; ++i) {
         RowBox rb;
         rb.top = y;
@@ -581,22 +626,23 @@ static const wchar_t* kHkNames[3] = {L"提高亮度", L"降低亮度", L"亮度�
 
 static CfgLayout LayoutCfg() {
     CfgLayout L;
-    float ys[3] = {44.f, 78.f, 112.f};
+    float chipL = 196.f, chipR = 320.f, togL = 344.f, togR = 380.f;
+    float ys[3] = {100.f, 138.f, 176.f};
     for (int i = 0; i < 3; ++i) {
-        L.hkChip[i] = {156.f, ys[i] + 2.f, 300.f, ys[i] + 28.f};
-        L.hkToggle[i] = {332.f, ys[i] + 4.f, 372.f, ys[i] + 24.f};
+        L.hkChip[i] = {chipL, ys[i], chipR, ys[i] + 28.f};
+        L.hkToggle[i] = {togL, ys[i] + 4.f, togR, ys[i] + 24.f};
     }
-    L.autoToggle = {332.f, 158.f, 372.f, 178.f};
-    float xs[3] = {26.f, 145.f, 264.f};
-    float gy[2] = {218.f, 252.f};
+    L.autoToggle = {togL, 226.f, togR, 246.f};
+    float xs[3] = {40.f, 156.f, 272.f};
+    float gy[2] = {288.f, 324.f};
     for (int r = 0; r < 2; ++r)
-        for (int c = 0; c < 3; ++c) L.pos[r * 3 + c] = {xs[c], gy[r], xs[c] + 111.f, gy[r] + 30.f};
-    L.footerBtn = {kWidth - 68.f, g_clientH - kFooterH + 3.f, kWidth - 12.f, g_clientH - 3.f};
+        for (int c = 0; c < 3; ++c) L.pos[r * 3 + c] = {xs[c], gy[r], xs[c] + 108.f, gy[r] + 30.f};
+    L.footerBtn = {kWidth - 96.f, g_clientH - kFooterH + 8.f, kWidth - 20.f, g_clientH - 8.f};
     return L;
 }
 
-static float OsdX1() { return 58.f; }
-static float OsdX2() { return 266.f; }
+static float OsdX1() { return 66.f; }
+static float OsdX2() { return 232.f; }
 
 // ---------------------------------------------------------------------------
 // 绘制
@@ -645,56 +691,96 @@ static void DrawChevron(float cx, float cy, bool up, const D2D1_COLOR_F& c) {
 }
 
 static void DrawToggle(const D2D1_RECT_F& r, bool on, bool hover) {
+    // Win11 开关：胶囊轨道 + 圆形滑块
     float h = r.bottom - r.top;
-    D2D1_COLOR_F track = on ? (hover ? Lighten(g_accent, 0.12f) : g_accent) : WithAlpha(kThumb, hover ? 0.20f : 0.13f);
-    FillRound(r, h * 0.5f, track);
+    float rad = h * 0.5f;
+    D2D1_COLOR_F track = on ? (hover ? Lighten(g_accent, 0.10f) : g_accent) : WithAlpha(kThumb, hover ? 0.20f : 0.14f);
+    FillRound(r, rad, track);
     float knob = h - 6.f;
     float cx = on ? (r.right - 3.f - knob * 0.5f) : (r.left + 3.f + knob * 0.5f);
-    g_brush->SetColor(on ? D2D1_COLOR_F{1.f, 1.f, 1.f, 1.f} : D2D1_COLOR_F{1.f, 1.f, 1.f, 0.85f});
+    g_brush->SetColor(on ? D2D1_COLOR_F{1.f, 1.f, 1.f, 1.f} : D2D1_COLOR_F{1.f, 1.f, 1.f, 0.90f});
     g_dc->FillEllipse(D2D1_ELLIPSE{D2D1_POINT_2F{cx, (r.top + r.bottom) * 0.5f}, knob * 0.5f, knob * 0.5f}, g_brush);
+}
+
+// Win11 滑杆：细轨道 + 强调色填充 + 白色圆形拇指
+static void DrawSlider(float x1, float x2, float cy, float t, bool showThumb, float thumbR) {
+    t = Clamp01(t);
+    float tx = x1 + t * (x2 - x1);
+    float th = 2.2f;
+    FillRound({x1, cy - th, x2, cy + th}, th, kTrack);
+    if (tx > x1 + 0.5f) FillRound({x1, cy - th, tx, cy + th}, th, g_accent);
+    if (showThumb) {
+        g_brush->SetColor({0.f, 0.f, 0.f, 0.22f});
+        g_dc->FillEllipse(D2D1_ELLIPSE{D2D1_POINT_2F{tx, cy}, thumbR + 1.f, thumbR + 1.f}, g_brush);
+        g_brush->SetColor(kThumb);
+        g_dc->FillEllipse(D2D1_ELLIPSE{D2D1_POINT_2F{tx, cy}, thumbR, thumbR}, g_brush);
+    }
+}
+
+static void DrawCheck(float cx, float cy, const D2D1_COLOR_F& c) {
+    g_brush->SetColor(c);
+    g_dc->DrawLine(D2D1_POINT_2F{cx - 5.f, cy}, D2D1_POINT_2F{cx - 1.f, cy + 4.f}, g_brush, 1.8f, g_roundStroke);
+    g_dc->DrawLine(D2D1_POINT_2F{cx - 1.f, cy + 4.f}, D2D1_POINT_2F{cx + 5.f, cy - 4.f}, g_brush, 1.8f, g_roundStroke);
+}
+
+static void DrawGear(float cx, float cy, float r, const D2D1_COLOR_F& c) {
+    g_brush->SetColor(c);
+    D2D1_ELLIPSE ring = {D2D1_POINT_2F{cx, cy}, r, r};
+    g_dc->DrawEllipse(&ring, g_brush, 1.4f, nullptr);
+    for (int i = 0; i < 6; ++i) {
+        float a = (float)i * 3.14159265f / 3.f;
+        float dx = cosf(a), dy = sinf(a);
+        g_dc->DrawLine(D2D1_POINT_2F{cx + dx * r, cy + dy * r}, D2D1_POINT_2F{cx + dx * (r + 3.f), cy + dy * (r + 3.f)},
+                       g_brush, 1.8f, g_roundStroke);
+    }
+    D2D1_ELLIPSE hub = {D2D1_POINT_2F{cx, cy}, r * 0.34f, r * 0.34f};
+    g_dc->FillEllipse(&hub, g_brush);
+}
+
+static void SectionHeader(const wchar_t* s, float x, float y, float w) {
+    TextIn(s, g_tfSub, {x, y, x + w, y + 22.f}, kTextFaint);
 }
 
 static void DrawRow(const RowBox& rb, const CtDisplay& d) {
     D2D1_RECT_F r = {kPad, rb.top, kWidth - kPad, rb.top + kRowH};
     bool hover = (g_hoverRow == rb.index);
 
-    FillRound(r, 10.f, hover ? kRowHover : kRowBg);
-    StrokeRound(r, 10.f, kRowBorder, 1.f);
-    DrawSun(r.left + 24.f, r.top + 24.f, 8.5f, d.controllable ? kTextDim : kTextFaint);
+    FillRound(r, 8.f, hover ? kRowHover : kRowBg);
+    StrokeRound(r, 8.f, kRowBorder, 1.f);
 
-    D2D1_RECT_F nameR = {r.left + 42.f, r.top + 13.f, r.right - 66.f, r.top + 35.f};
-    TextIn(d.name.c_str(), g_tfName, nameR, d.controllable ? kText : kTextFaint);
+    // 左侧图标胶囊
+    D2D1_RECT_F iconBox = {r.left + 16.f, r.top + 15.f, r.left + 48.f, r.top + 47.f};
+    FillRound(iconBox, 8.f, WithAlpha(g_accent, d.controllable ? 0.16f : 0.05f));
+    DrawSun((iconBox.left + iconBox.right) * 0.5f, (iconBox.top + iconBox.bottom) * 0.5f, 8.5f,
+            d.controllable ? g_accent : kTextDisabled);
+
+    D2D1_RECT_F nameR = {r.left + 60.f, r.top + 13.f, r.right - 74.f, r.top + 35.f};
+    TextIn(d.name.c_str(), g_tfName, nameR, d.controllable ? kText : kTextDisabled);
 
     if (!d.controllable) {
-        D2D1_RECT_F subR = {r.left + 42.f, r.top + 34.f, r.right - 16.f, r.top + 54.f};
+        D2D1_RECT_F subR = {r.left + 60.f, r.top + 35.f, r.right - 16.f, r.top + 56.f};
         TextIn(d.sub.c_str(), g_tfSmall, subR, kTextFaint);
         return;
     }
 
     wchar_t buf[32];
     swprintf(buf, 32, L"%d%%", BrightPercent(rb.index));
-    D2D1_RECT_F pctR = {r.right - 62.f, r.top + 13.f, r.right - 16.f, r.top + 35.f};
+    D2D1_RECT_F pctR = {r.right - 72.f, r.top + 12.f, r.right - 18.f, r.top + 34.f};
     TextIn(buf, g_tfPct, pctR, hover ? kText : kTextDim);
 
-    float x1 = r.left + 16.f;
-    float x2 = r.right - 16.f;
-    float cy = r.top + 53.f;
+    float x1 = r.left + 60.f;
+    float x2 = r.right - 18.f;
+    float cy = r.top + 58.f;
     float t = (d.max > d.min) ? (float)(d.cur - d.min) / (float)(d.max - d.min) : 0.f;
-    t = Clamp01(t);
-    float tx = x1 + t * (x2 - x1);
-
-    FillRound({x1, cy - 2.f, x2, cy + 2.f}, 2.f, kTrack);
-    if (tx > x1 + 0.5f) FillRound({x1, cy - 2.f, tx, cy + 2.f}, 2.f, g_accent);
-
-    float tr = 7.f;
-    if (g_dragRow == rb.index) tr = 8.5f;
-    else if (hover && g_hoverSlider) tr = 8.f;
-    g_brush->SetColor(kThumb);
-    g_dc->FillEllipse(D2D1_ELLIPSE{D2D1_POINT_2F{tx, cy}, tr, tr}, g_brush);
+    bool hot = (g_dragRow == rb.index) || (hover && g_hoverSlider);
+    DrawSlider(x1, x2, cy, t, true, hot ? 8.f : 7.f);
 }
 
 static void DrawFooter() {
     float top = g_clientH - kFooterH;
+    g_brush->SetColor(kDivider);
+    g_dc->DrawLine(D2D1_POINT_2F{kPad, top}, D2D1_POINT_2F{kWidth - kPad, top}, g_brush, 1.f);
+
     const auto& list = BrightList();
     bool anyCtl = false;
     for (const auto& d : list)
@@ -702,74 +788,73 @@ static void DrawFooter() {
 
     std::wstring hint;
     if (g_settingsView) {
-        hint = L"设置会自动保存";
+        hint = L"所有设置即时生效并自动保存";
     } else if (list.empty() || !anyCtl) {
         hint = L"读不到亮度，按 F5 重新扫描";
     } else {
-        hint = L"滚轮调节  ·  快捷键可在设置里改";
+        hint = L"滚轮调节  ·  快捷键可在设置里修改";
     }
-    TextIn(hint.c_str(), g_tfSmall, {20.f, top + 6.f, kWidth - 80.f, top + 28.f}, kTextFaint);
+    TextIn(hint.c_str(), g_tfSmall, {kPad, top + 8.f, kWidth - 124.f, g_clientH - 6.f}, kTextFaint);
 
-    D2D1_RECT_F btn = {kWidth - 68.f, top + 3.f, kWidth - 12.f, top + 31.f};
+    D2D1_RECT_F btn = {kWidth - 104.f, top + 6.f, kWidth - kPad, g_clientH - 6.f};
     bool hover = (g_hoverCtl == 20);
-    if (hover) FillRound(btn, 6.f, {1.f, 1.f, 1.f, 0.07f});
+    if (hover) FillRound(btn, 6.f, kCtrlBgHover);
+    float ccy = (btn.top + btn.bottom) * 0.5f;
+    D2D1_COLOR_F fg = hover ? kText : kTextDim;
     if (g_settingsView) {
-        TextIn(L"返回", g_tfSmall, btn, hover ? kText : kTextDim);
+        float ax = btn.left + 14.f;
+        g_brush->SetColor(fg);
+        g_dc->DrawLine(D2D1_POINT_2F{ax - 4.f, ccy}, D2D1_POINT_2F{ax + 4.f, ccy}, g_brush, 1.5f, g_roundStroke);
+        g_dc->DrawLine(D2D1_POINT_2F{ax - 1.f, ccy - 4.f}, D2D1_POINT_2F{ax - 5.f, ccy}, g_brush, 1.5f, g_roundStroke);
+        g_dc->DrawLine(D2D1_POINT_2F{ax - 5.f, ccy}, D2D1_POINT_2F{ax - 1.f, ccy + 4.f}, g_brush, 1.5f, g_roundStroke);
+        TextIn(L"返回", g_tfSmall, {btn.left + 24.f, btn.top, btn.right - 6.f, btn.bottom}, fg);
     } else {
-        float cx = (btn.left + btn.right) * 0.5f;
-        float cy = (btn.top + btn.bottom) * 0.5f;
-        g_brush->SetColor(hover ? kText : kTextDim);
-        for (int i = 0; i < 3; ++i)
-            g_dc->DrawLine(D2D1_POINT_2F{cx - 7.f, cy - 6.f + i * 6.f}, D2D1_POINT_2F{cx + 7.f, cy - 6.f + i * 6.f},
-                           g_brush, 1.2f, g_roundStroke);
-        g_dc->FillEllipse(D2D1_ELLIPSE{D2D1_POINT_2F{cx - 3.f, cy - 6.f}, 2.2f, 2.2f}, g_brush);
-        g_dc->FillEllipse(D2D1_ELLIPSE{D2D1_POINT_2F{cx + 4.f, cy}, 2.2f, 2.2f}, g_brush);
-        g_dc->FillEllipse(D2D1_ELLIPSE{D2D1_POINT_2F{cx - 1.f, cy + 6.f}, 2.2f, 2.2f}, g_brush);
+        DrawGear(btn.left + 22.f, ccy, 7.f, fg);
+        TextIn(L"设置", g_tfSmall, {btn.left + 38.f, btn.top, btn.right - 6.f, btn.bottom}, fg);
     }
 }
 
 static void DrawCfg() {
     CfgLayout L = LayoutCfg();
-    FillRound({kPad, kCardTop, kWidth - kPad, kCardTop + kCardH}, 10.f, kRowBg);
-    StrokeRound({kPad, kCardTop, kWidth - kPad, kCardTop + kCardH}, 10.f, kRowBorder, 1.f);
+    float cardTop = kHeaderH;
+    D2D1_RECT_F card = {kPad, cardTop, kWidth - kPad, cardTop + kCardH};
+    FillRound(card, 8.f, kRowBg);
+    StrokeRound(card, 8.f, kRowBorder, 1.f);
 
-    TextIn(L"快捷键", g_tfSmall, {26.f, 20.f, 200.f, 40.f}, kTextDim);
+    SectionHeader(L"快捷键", 40.f, cardTop + 12.f, 300.f);
 
-    float ys[3] = {44.f, 78.f, 112.f};
+    float ys[3] = {100.f, 138.f, 176.f};
     for (int i = 0; i < 3; ++i) {
-        TextIn(kHkNames[i], g_tfName, {26.f, ys[i], 150.f, ys[i] + 30.f}, kText);
-        // 快捷键按钮
+        TextIn(kHkNames[i], g_tfName, {40.f, ys[i], 190.f, ys[i] + 28.f}, kText);
         bool capturing = (g_captureHk == i);
         bool chipHover = (g_hoverCtl == 30 + i);
-        D2D1_COLOR_F chipBg = capturing ? WithAlpha(g_accent, 0.20f)
-                                        : (chipHover ? D2D1_COLOR_F{1.f, 1.f, 1.f, 0.10f} : D2D1_COLOR_F{1.f, 1.f, 1.f, 0.05f});
+        D2D1_COLOR_F chipBg = capturing ? WithAlpha(g_accent, 0.18f) : (chipHover ? kCtrlBgHover : kCtrlBg);
         FillRound(L.hkChip[i], 6.f, chipBg);
-        if (capturing) StrokeRound(L.hkChip[i], 6.f, WithAlpha(g_accent, 0.8f), 1.f);
+        StrokeRound(L.hkChip[i], 6.f, capturing ? WithAlpha(g_accent, 0.85f) : kCtrlStroke, 1.f);
         std::wstring txt = capturing ? L"按下新的快捷键…" : ComboText(g_set.hk[i]);
-        D2D1_COLOR_F tc = capturing ? kText : (g_set.hk[i].enabled ? kTextDim : kTextFaint);
+        D2D1_COLOR_F tc = capturing ? kText : (g_set.hk[i].enabled ? kTextDim : kTextDisabled);
         if (!capturing && g_set.hk[i].enabled && !g_set.hk[i].ok) tc = {1.f, 0.55f, 0.45f, 0.95f};
-        TextIn(txt.c_str(), g_tfTiny, L.hkChip[i], tc);
+        TextIn(txt.c_str(), g_tfChip, L.hkChip[i], tc);
         DrawToggle(L.hkToggle[i], g_set.hk[i].enabled, g_hoverCtl == (int)i);
     }
 
-    g_brush->SetColor({1.f, 1.f, 1.f, 0.07f});
-    g_dc->DrawLine(D2D1_POINT_2F{26.f, 150.f}, D2D1_POINT_2F{378.f, 150.f}, g_brush, 1.f);
+    g_brush->SetColor(kDivider);
+    g_dc->DrawLine(D2D1_POINT_2F{40.f, 214.f}, D2D1_POINT_2F{kWidth - 40.f, 214.f}, g_brush, 1.f);
 
-    TextIn(L"开机自启", g_tfName, {26.f, 156.f, 200.f, 180.f}, kText);
+    TextIn(L"开机自启", g_tfName, {40.f, 222.f, 240.f, 250.f}, kText);
     DrawToggle(L.autoToggle, g_set.autostart, g_hoverCtl == 3);
 
-    g_brush->SetColor({1.f, 1.f, 1.f, 0.07f});
-    g_dc->DrawLine(D2D1_POINT_2F{26.f, 188.f}, D2D1_POINT_2F{378.f, 188.f}, g_brush, 1.f);
+    g_brush->SetColor(kDivider);
+    g_dc->DrawLine(D2D1_POINT_2F{40.f, 262.f}, D2D1_POINT_2F{kWidth - 40.f, 262.f}, g_brush, 1.f);
 
-    TextIn(L"调节条出现位置", g_tfSmall, {26.f, 194.f, 300.f, 214.f}, kTextDim);
+    SectionHeader(L"调节条出现位置", 40.f, 268.f, 300.f);
     for (int i = 0; i < 6; ++i) {
         bool sel = (g_set.osdPos == i);
         bool hover = (g_hoverCtl == 10 + i);
-        D2D1_COLOR_F bg = sel ? WithAlpha(g_accent, 0.28f) : (hover ? D2D1_COLOR_F{1.f, 1.f, 1.f, 0.09f}
-                                                                   : D2D1_COLOR_F{1.f, 1.f, 1.f, 0.05f});
-        FillRound(L.pos[i], 8.f, bg);
-        if (sel) StrokeRound(L.pos[i], 8.f, WithAlpha(g_accent, 0.75f), 1.f);
-        TextIn(kPosNames[i], g_tfTiny, L.pos[i], sel ? kText : kTextDim);
+        D2D1_COLOR_F bg = sel ? WithAlpha(g_accent, 0.22f) : (hover ? kCtrlBgHover : kCtrlBg);
+        FillRound(L.pos[i], 6.f, bg);
+        StrokeRound(L.pos[i], 6.f, sel ? WithAlpha(g_accent, 0.80f) : kCtrlStroke, 1.f);
+        TextIn(kPosNames[i], g_tfChip, L.pos[i], sel ? kText : kTextDim);
     }
 }
 
@@ -783,12 +868,20 @@ static void RenderMain() {
         g_dc->Clear(&kBgFallback);
     }
 
+    const auto& list = BrightList();
     if (g_settingsView) {
+        TextIn(L"设置", g_tfTitle, {kPad, 14.f, kWidth - kPad, 44.f}, kText);
         DrawCfg();
     } else {
-        const auto& list = BrightList();
+        TextIn(L"显示器亮度", g_tfTitle, {kPad, 14.f, kWidth - kPad, 44.f}, kText);
+        int n = (int)list.size();
+        if (n > 0) {
+            wchar_t sub[64];
+            swprintf(sub, 64, L"共 %d 台显示器 · 拖动滑杆调节", n);
+            TextIn(sub, g_tfSmall, {kPad, 40.f, kWidth - kPad, 56.f}, kTextFaint);
+        }
         if (list.empty()) {
-            TextIn(L"未检测到显示器", g_tfName, {kPad, kPad + 20.f, kWidth - kPad, kPad + 50.f}, kTextDim);
+            TextIn(L"未检测到显示器", g_tfName, {kPad, kHeaderH + 18.f, kWidth - kPad, kHeaderH + 48.f}, kTextDim);
         } else {
             for (const auto& rb : g_rows) DrawRow(rb, list[rb.index]);
         }
@@ -814,44 +907,42 @@ static void RenderOsd() {
     float w = kOsdW;
     float totalH = OsdHeight();
     FillRound({0.f, 0.f, w, totalH}, kOsdRadius, kOsdPanel);
-    StrokeRound({0.5f, 0.5f, w - 0.5f, totalH - 0.5f}, kOsdRadius, {1.f, 1.f, 1.f, 0.07f}, 1.f);
+    StrokeRound({0.5f, 0.5f, w - 0.5f, totalH - 0.5f}, kOsdRadius, {1.f, 1.f, 1.f, 0.08f}, 1.f);
 
     float cy = kOsdH * 0.5f;
-    DrawSun(28.f, cy, 9.f, kText);
+    DrawSun(30.f, cy, 9.5f, kText);
 
     float x1 = OsdX1(), x2 = OsdX2();
     float t = Clamp01(g_osdPct / 100.f);
     float tx = x1 + t * (x2 - x1);
 
-    FillRound({x1, cy - 2.5f, x2, cy + 2.5f}, 2.5f, kTrackLight);
-    if (tx > x1 + 0.5f) FillRound({x1, cy - 2.5f, tx, cy + 2.5f}, 2.5f, g_accent);
+    FillRound({x1, cy - 2.2f, x2, cy + 2.2f}, 2.2f, kTrackLight);
+    if (tx > x1 + 0.5f) FillRound({x1, cy - 2.2f, tx, cy + 2.2f}, 2.2f, g_accent);
 
     wchar_t buf[16];
     swprintf(buf, 16, L"%d", g_osdPct);
-    TextIn(buf, g_tfBig, {x2 + 6.f, 0.f, w - 42.f, kOsdH}, kText);
+    TextIn(buf, g_tfValue, {x2 + 10.f, 0.f, w - 52.f, kOsdH}, kText);
 
-    if (g_osdChevronHover) DrawChevron(kOsdW - 24.f, cy, g_osdList, kText);
-    else DrawChevron(kOsdW - 24.f, cy, g_osdList, kTextDim);
+    // 右侧展开箭头（悬停时出现圆角底）
+    D2D1_COLOR_F chevCol = g_osdChevronHover ? kText : kTextDim;
+    if (g_osdChevronHover) {
+        D2D1_RECT_F hb = {w - 46.f, cy - 14.f, w - 14.f, cy + 14.f};
+        FillRound(hb, 6.f, {1.f, 1.f, 1.f, 0.10f});
+    }
+    DrawChevron(w - 30.f, cy, g_osdList, chevCol);
 
     if (g_osdList) {
-        float y = kOsdH + 6.f;
+        float y = kOsdH + 4.f;
         int rows = OsdRowCount();
         for (int i = 0; i < rows; ++i) {
-            D2D1_RECT_F row = {10.f, y, w - 10.f, y + kOsdRow};
+            D2D1_RECT_F row = {8.f, y, w - 8.f, y + kOsdRow};
             int sel = OsdRowToSel(i);
             bool isSel = (g_set.osdSel == sel);
-            if (g_osdHoverItem == i) FillRound(row, 6.f, {1.f, 1.f, 1.f, 0.07f});
-            if (isSel) FillRound(row, 6.f, WithAlpha(g_accent, 0.16f));
-            D2D1_RECT_F tr = {26.f, y, w - 50.f, y + kOsdRow};
+            if (g_osdHoverItem == i) FillRound(row, 6.f, {1.f, 1.f, 1.f, 0.08f});
+            if (isSel) FillRound(row, 6.f, WithAlpha(g_accent, 0.15f));
+            D2D1_RECT_F tr = {22.f, y, w - 56.f, y + kOsdRow};
             TextIn(OsdRowName(i), g_tfName, tr, isSel ? kText : kTextDim);
-            if (isSel) {
-                g_brush->SetColor(g_accent);
-                float cx = w - 30.f, ccy = y + kOsdRow * 0.5f;
-                g_dc->DrawLine(D2D1_POINT_2F{cx - 5.f, ccy}, D2D1_POINT_2F{cx - 1.f, ccy + 4.f}, g_brush, 1.8f,
-                               g_roundStroke);
-                g_dc->DrawLine(D2D1_POINT_2F{cx - 1.f, ccy + 4.f}, D2D1_POINT_2F{cx + 5.f, ccy - 4.f}, g_brush, 1.8f,
-                               g_roundStroke);
-            }
+            if (isSel) DrawCheck(w - 34.f, y + kOsdRow * 0.5f, g_accent);
             y += kOsdRow;
         }
     }
@@ -891,8 +982,8 @@ static void RequestSet(int idx, int value) {
 
 static int ValueFromPos(int idx, float x) {
     const auto& d = BrightList()[idx];
-    float x1 = kPad + 16.f;
-    float x2 = kWidth - kPad - 16.f;
+    float x1 = kPad + 60.f;
+    float x2 = kWidth - kPad - 18.f;
     float t = Clamp01((x - x1) / (x2 - x1));
     return d.min + (int)lroundf(t * (float)(d.max - d.min));
 }
@@ -1063,20 +1154,30 @@ static void ShowSettings(bool on) {
     InvalidateRect(g_hwnd, nullptr, FALSE);
 }
 
-static void ShowTrayMenu() {
-    POINT pt;
-    GetCursorPos(&pt);
-    HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, 1, L"显示窗口");
-    AppendMenuW(menu, MF_STRING, 2, L"亮度调节条");
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, 3, L"亮度 +5%");
-    AppendMenuW(menu, MF_STRING, 4, L"亮度 -5%");
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, 5, L"退出");
-    SetForegroundWindow(g_hwnd);
-    int cmd = (int)TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, g_hwnd, nullptr);
-    DestroyMenu(menu);
+static int MenuItemCount() { return (int)(sizeof(kMenuItems) / sizeof(kMenuItems[0])); }
+
+static float MenuHeight() {
+    float h = (float)(kMenuPadY * 2);
+    for (int i = 0; i < MenuItemCount(); ++i) h += (kMenuItems[i].cmd == 0 ? kMenuSepH : kMenuItemH);
+    return h;
+}
+
+static float MenuItemTop(int idx) {
+    float y = (float)kMenuPadY;
+    for (int i = 0; i < idx; ++i) y += (kMenuItems[i].cmd == 0 ? kMenuSepH : kMenuItemH);
+    return y;
+}
+
+static int MenuItemAt(float y) {
+    for (int i = 0; i < MenuItemCount(); ++i) {
+        float t = MenuItemTop(i);
+        float hh = (kMenuItems[i].cmd == 0 ? kMenuSepH : kMenuItemH);
+        if (y >= t && y < t + hh) return kMenuItems[i].cmd == 0 ? -1 : i;
+    }
+    return -1;
+}
+
+static void RunMenuCommand(int cmd) {
     switch (cmd) {
         case 1:
             ShowWindow(g_hwnd, SW_SHOWNORMAL);
@@ -1085,10 +1186,163 @@ static void ShowTrayMenu() {
         case 2: ShowOsd(); break;
         case 3: AdjustBy(5); break;
         case 4: AdjustBy(-5); break;
+        case 6:
+            ShowWindow(g_hwnd, SW_SHOWNORMAL);
+            SetForegroundWindow(g_hwnd);
+            ShowSettings(true);
+            break;
         case 5: PostMessageW(g_hwnd, WM_CLOSE, 0, 0); break;
         default: break;
     }
 }
+
+static void DrawMenuIcon(int idx, float cx, float cy, const D2D1_COLOR_F& c) {
+    g_brush->SetColor(c);
+    switch (idx) {
+        case 0: {  // 窗口
+            D2D1_ROUNDED_RECT rr = {{cx - 8.f, cy - 6.f, cx + 8.f, cy + 6.f}, 2.f, 2.f};
+            g_dc->DrawRoundedRectangle(&rr, g_brush, 1.3f, nullptr);
+            g_dc->DrawLine(D2D1_POINT_2F{cx - 8.f, cy - 2.f}, D2D1_POINT_2F{cx + 8.f, cy - 2.f}, g_brush, 1.3f,
+                           g_roundStroke);
+            break;
+        }
+        case 1:  // 亮度调节条
+            DrawSun(cx, cy, 8.f, c);
+            break;
+        case 3:  // +
+            g_dc->DrawLine(D2D1_POINT_2F{cx - 6.f, cy}, D2D1_POINT_2F{cx + 6.f, cy}, g_brush, 1.6f, g_roundStroke);
+            g_dc->DrawLine(D2D1_POINT_2F{cx, cy - 6.f}, D2D1_POINT_2F{cx, cy + 6.f}, g_brush, 1.6f, g_roundStroke);
+            break;
+        case 4:  // -
+            g_dc->DrawLine(D2D1_POINT_2F{cx - 6.f, cy}, D2D1_POINT_2F{cx + 6.f, cy}, g_brush, 1.6f, g_roundStroke);
+            break;
+        case 6:  // 设置
+            DrawGear(cx, cy, 6.5f, c);
+            break;
+        case 7: {  // 退出 / 电源
+            D2D1_ELLIPSE e = {D2D1_POINT_2F{cx, cy}, 6.5f, 6.5f};
+            g_dc->DrawEllipse(&e, g_brush, 1.3f, nullptr);
+            g_dc->DrawLine(D2D1_POINT_2F{cx, cy - 8.f}, D2D1_POINT_2F{cx, cy - 0.5f}, g_brush, 1.6f, g_roundStroke);
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+static void RenderMenu() {
+    if (!BindSurface(g_sMenu)) return;
+    g_dc->BeginDraw();
+    D2D1_COLOR_F clear = {0.f, 0.f, 0.f, 0.f};
+    g_dc->Clear(&clear);
+    float w = (float)kMenuW, h = MenuHeight();
+    FillRound({0.f, 0.f, w, h}, 8.f, {0.145f, 0.145f, 0.153f, 0.98f});
+    StrokeRound({0.5f, 0.5f, w - 0.5f, h - 0.5f}, 8.f, {1.f, 1.f, 1.f, 0.09f}, 1.f);
+    for (int i = 0; i < MenuItemCount(); ++i) {
+        float t = MenuItemTop(i);
+        if (kMenuItems[i].cmd == 0) {
+            g_brush->SetColor(kDivider);
+            g_dc->DrawLine(D2D1_POINT_2F{10.f, t + kMenuSepH * 0.5f}, D2D1_POINT_2F{w - 10.f, t + kMenuSepH * 0.5f},
+                           g_brush, 1.f);
+            continue;
+        }
+        D2D1_RECT_F r = {6.f, t, w - 6.f, t + kMenuItemH};
+        if (g_menuHover == i) FillRound(r, 6.f, {1.f, 1.f, 1.f, 0.09f});
+        DrawMenuIcon(i, 24.f, t + kMenuItemH * 0.5f, kTextDim);
+        D2D1_RECT_F tr = {42.f, t, w - 14.f, t + kMenuItemH};
+        TextIn(kMenuItems[i].label, g_tfName, tr, kText);
+    }
+    HRESULT hr = g_dc->EndDraw();
+    if (hr == D2DERR_RECREATE_TARGET) {
+        ReleaseGraphics();
+        CreateGraphics();
+        RenderMenu();
+        return;
+    }
+    g_sMenu.sc->Present(1, 0);
+}
+
+static void ShowCustomMenu() {
+    if (!g_menu) return;
+    POINT pt;
+    GetCursorPos(&pt);
+    HMONITOR hm = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+    UINT dx = 96, dy = 96;
+    if (FAILED(GetDpiForMonitor(hm, MDT_EFFECTIVE_DPI, &dx, &dy))) dx = 96;
+    g_menuScale = (float)dx / 96.f;
+    int w = (int)lroundf(kMenuW * g_menuScale);
+    int h = (int)lroundf(MenuHeight() * g_menuScale);
+    MONITORINFO mi = {};
+    mi.cbSize = sizeof(mi);
+    GetMonitorInfoW(hm, &mi);
+    int x = pt.x;
+    int y = pt.y - h;
+    if (y < mi.rcWork.top) y = pt.y;
+    if (x + w > mi.rcWork.right) x = mi.rcWork.right - w;
+    if (y + h > mi.rcWork.bottom) y = mi.rcWork.bottom - h;
+    if (x < mi.rcWork.left) x = mi.rcWork.left;
+    g_sMenu.scale = g_menuScale;
+    g_menuHover = -1;
+    SetWindowPos(g_menu, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetForegroundWindow(g_menu);
+    SetCapture(g_menu);
+    InvalidateRect(g_menu, nullptr, FALSE);
+}
+
+static LRESULT CALLBACK MenuProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+        case WM_MOUSEACTIVATE:
+            return MA_ACTIVATE;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            BeginPaint(hwnd, &ps);
+            RenderMenu();
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_SIZE:
+            ResizeSurface(g_sMenu, LOWORD(lp), HIWORD(lp));
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        case WM_MOUSEMOVE: {
+            float y = (float)GET_Y_LPARAM(lp) / g_menuScale;
+            int it = MenuItemAt(y);
+            if (it != g_menuHover) {
+                g_menuHover = it;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            TRACKMOUSEEVENT tme = {sizeof(tme), TME_LEAVE, hwnd, 0};
+            TrackMouseEvent(&tme);
+            return 0;
+        }
+        case WM_MOUSELEAVE:
+            if (g_menuHover != -1) {
+                g_menuHover = -1;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
+        case WM_LBUTTONUP: {
+            float y = (float)GET_Y_LPARAM(lp) / g_menuScale;
+            int it = MenuItemAt(y);
+            ReleaseCapture();
+            ShowWindow(hwnd, SW_HIDE);
+            if (it >= 0) RunMenuCommand(kMenuItems[it].cmd);
+            return 0;
+        }
+        case WM_CAPTURECHANGED:
+            ShowWindow(hwnd, SW_HIDE);
+            return 0;
+        case WM_ACTIVATE:
+            if (LOWORD(wp) == WA_INACTIVE) ShowWindow(hwnd, SW_HIDE);
+            return 0;
+        case WM_KILLFOCUS:
+            ShowWindow(hwnd, SW_HIDE);
+            return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static void ShowTrayMenu() { ShowCustomMenu(); }
 
 // ---------------------------------------------------------------------------
 // 输入
@@ -1124,7 +1378,7 @@ static void OnMainMouseMove(int x, int y, bool leave) {
                         if (in(L.pos[i])) { ctl = 10 + i; break; }
             }
         } else {
-            D2D1_RECT_F btn = {kWidth - 68.f, g_clientH - kFooterH + 3.f, kWidth - 12.f, g_clientH - 3.f};
+            D2D1_RECT_F btn = {kWidth - 104.f, g_clientH - kFooterH + 6.f, kWidth - kPad, g_clientH - 6.f};
             if (in(btn)) ctl = 20;
         }
     }
@@ -1135,7 +1389,7 @@ static void OnMainMouseMove(int x, int y, bool leave) {
         for (const auto& rb : g_rows) {
             if (dy >= rb.top && dy <= rb.top + kRowH) {
                 hitRow = rb.index;
-                overSlider = (dy >= rb.top + 37.f && dy <= rb.top + 69.f);
+                overSlider = (dy >= rb.top + 44.f && dy <= rb.top + 72.f);
                 break;
             }
         }
@@ -1232,7 +1486,7 @@ static void ApplyBackdrop(HWND hwnd, bool* micaFlag) {
 
 static int OsdItemAt(float y) {
     if (!g_osdList) return -1;
-    float top = kOsdH + 6.f;
+    float top = kOsdH + 4.f;
     if (y < top) return -1;
     int idx = (int)((y - top) / kOsdRow);
     if (idx < 0 || idx >= OsdRowCount()) return -1;
@@ -1293,7 +1547,7 @@ static LRESULT CALLBACK OsdProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
 
-            bool chevHover = (x >= kOsdW - 44.f && x <= kOsdW - 6.f && y <= kOsdH);
+            bool chevHover = (x >= kOsdW - 46.f && x <= kOsdW - 12.f && y <= kOsdH);
             int item = OsdItemAt(y);
             if (chevHover != g_osdChevronHover || item != g_osdHoverItem) {
                 g_osdChevronHover = chevHover;
@@ -1323,7 +1577,7 @@ static LRESULT CALLBACK OsdProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (item >= 0) OsdSelect(item);
                 return 0;
             }
-            if (x >= kOsdW - 44.f && x <= kOsdW - 6.f) {
+            if (x >= kOsdW - 46.f && x <= kOsdW - 12.f) {
                 g_osdList = !g_osdList;
                 if (g_osdList) {
                     // 展开时补一条“全部显示器”，放在最前
@@ -1566,12 +1820,17 @@ static LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             for (UINT i = 0; i < HK_COUNT; ++i) UnregisterHotKey(hwnd, HK_ID_BASE + i);
             RemoveTray();
             BrightShutdown();
+            if (g_menu) { DestroyWindow(g_menu); g_menu = nullptr; }
             if (g_ellipsis) g_ellipsis->Release();
             if (g_tfName) g_tfName->Release();
             if (g_tfPct) g_tfPct->Release();
             if (g_tfSmall) g_tfSmall->Release();
             if (g_tfTiny) g_tfTiny->Release();
             if (g_tfBig) g_tfBig->Release();
+            if (g_tfTitle) g_tfTitle->Release();
+            if (g_tfSub) g_tfSub->Release();
+            if (g_tfValue) g_tfValue->Release();
+            if (g_tfChip) g_tfChip->Release();
             if (g_writeFactory) g_writeFactory->Release();
             ReleaseGraphics();
             PostQuitMessage(0);
@@ -1620,6 +1879,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     wcOsd.lpszClassName = kOsdClass;
     if (!RegisterClassExW(&wcOsd)) return 1;
 
+    WNDCLASSEXW wcMenu = {};
+    wcMenu.cbSize = sizeof(wcMenu);
+    wcMenu.lpfnWndProc = MenuProc;
+    wcMenu.hInstance = inst;
+    wcMenu.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wcMenu.lpszClassName = kMenuClass;
+    if (!RegisterClassExW(&wcMenu)) return 1;
+
     DWORD style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
     int sw = GetSystemMetrics(SM_CXSCREEN);
     int x = sw - (int)kWidth - 80;
@@ -1632,6 +1899,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     g_osd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, kOsdClass,
                             L"", WS_POPUP, 0, 0, (int)kOsdW, (int)kOsdH, nullptr, nullptr, inst, nullptr);
     if (!g_osd) return 1;
+
+    g_menu = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, kMenuClass,
+                             L"", WS_POPUP, 0, 0, kMenuW, (int)MenuHeight(), nullptr, nullptr, inst, nullptr);
+    if (!g_menu) return 1;
 
     if (!CreateGraphics()) {
         MessageBoxW(hwnd, L"图形初始化失败", L"亮度", MB_ICONERROR);
