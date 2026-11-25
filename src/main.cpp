@@ -63,22 +63,23 @@ static const float kOsdH = 72.f;
 static const float kOsdRadius = 8.f;
 static const float kOsdRow = 36.f;
 
-// ---- Win11 Fluent 深色设计令牌 ----
-static const D2D1_COLOR_F kText = {1.f, 1.f, 1.f, 0.96f};
-static const D2D1_COLOR_F kTextDim = {1.f, 1.f, 1.f, 0.78f};
-static const D2D1_COLOR_F kTextFaint = {1.f, 1.f, 1.f, 0.55f};
-static const D2D1_COLOR_F kTextDisabled = {1.f, 1.f, 1.f, 0.36f};
-static const D2D1_COLOR_F kRowBg = {1.f, 1.f, 1.f, 0.055f};
-static const D2D1_COLOR_F kRowHover = {1.f, 1.f, 1.f, 0.090f};
-static const D2D1_COLOR_F kRowBorder = {1.f, 1.f, 1.f, 0.080f};
-static const D2D1_COLOR_F kCtrlBg = {1.f, 1.f, 1.f, 0.055f};
-static const D2D1_COLOR_F kCtrlBgHover = {1.f, 1.f, 1.f, 0.10f};
-static const D2D1_COLOR_F kCtrlStroke = {1.f, 1.f, 1.f, 0.09f};
-static const D2D1_COLOR_F kDivider = {1.f, 1.f, 1.f, 0.07f};
-static const D2D1_COLOR_F kTrack = {1.f, 1.f, 1.f, 0.35f};
-static const D2D1_COLOR_F kTrackLight = {1.f, 1.f, 1.f, 0.55f};
+// ---- Fluent 2（深色）设计令牌 ----
+static const D2D1_COLOR_F kText = {1.f, 1.f, 1.f, 1.00f};          // NeutralForeground1
+static const D2D1_COLOR_F kTextDim = {1.f, 1.f, 1.f, 0.78f};       // NeutralForeground2
+static const D2D1_COLOR_F kTextFaint = {1.f, 1.f, 1.f, 0.55f};     // NeutralForeground3
+static const D2D1_COLOR_F kTextDisabled = {1.f, 1.f, 1.f, 0.36f};  // NeutralForegroundDisabled
+static const D2D1_COLOR_F kLayer = {1.f, 1.f, 1.f, 0.050f};        // 内容层（Mica 之上的 layer）
+static const D2D1_COLOR_F kRowBg = {1.f, 1.f, 1.f, 0.060f};        // CardBackground
+static const D2D1_COLOR_F kRowHover = {1.f, 1.f, 1.f, 0.095f};     // CardBackground 悬停
+static const D2D1_COLOR_F kRowBorder = {1.f, 1.f, 1.f, 0.085f};    // CardStroke（描边抬升）
+static const D2D1_COLOR_F kCtrlBg = {1.f, 1.f, 1.f, 0.055f};       // ControlFill
+static const D2D1_COLOR_F kCtrlBgHover = {1.f, 1.f, 1.f, 0.095f};
+static const D2D1_COLOR_F kCtrlStroke = {1.f, 1.f, 1.f, 0.090f};
+static const D2D1_COLOR_F kDivider = {1.f, 1.f, 1.f, 0.080f};      // DividerStroke
+static const D2D1_COLOR_F kTrack = {1.f, 1.f, 1.f, 0.300f};        // 滑杆底轨
+static const D2D1_COLOR_F kTrackLight = {1.f, 1.f, 1.f, 0.550f};
 static const D2D1_COLOR_F kThumb = {1.f, 1.f, 1.f, 1.f};
-static const D2D1_COLOR_F kBgFallback = {0.102f, 0.102f, 0.110f, 1.f};
+static const D2D1_COLOR_F kBgFallback = {0.125f, 0.125f, 0.125f, 1.f};  // #202020
 static const D2D1_COLOR_F kOsdPanel = {0.168f, 0.168f, 0.178f, 0.985f};
 
 // ---------------------------------------------------------------------------
@@ -508,7 +509,7 @@ static bool CreateGraphics() {
     g_tfValue = MakeFormat(L"Segoe UI Variable Display", 20.f, DWRITE_FONT_WEIGHT_SEMI_BOLD,
                            DWRITE_TEXT_ALIGNMENT_TRAILING);
     g_tfChip = MakeFormat(L"Segoe UI Variable Text", 11.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER);
-    g_tfPage = MakeFormat(L"Segoe UI Variable Display", 27.f, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+    g_tfPage = MakeFormat(L"Segoe UI Variable Display", 28.f, DWRITE_FONT_WEIGHT_SEMI_BOLD,
                           DWRITE_TEXT_ALIGNMENT_LEADING);
     if (g_tfName && g_writeFactory->CreateEllipsisTrimmingSign(g_tfName, &g_ellipsis) == S_OK && g_ellipsis) {
         DWRITE_TRIMMING trim = {DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
@@ -720,9 +721,9 @@ static void DrawSlider(float x1, float x2, float cy, float t, bool showThumb, fl
     FillRound({x1, cy - th, x2, cy + th}, th, kTrack);
     if (tx > x1 + 0.5f) FillRound({x1, cy - th, tx, cy + th}, th, g_accent);
     if (showThumb) {
-        g_brush->SetColor({0.f, 0.f, 0.f, 0.22f});
+        g_brush->SetColor({0.f, 0.f, 0.f, 0.28f});
         g_dc->FillEllipse(D2D1_ELLIPSE{D2D1_POINT_2F{tx, cy}, thumbR + 1.f, thumbR + 1.f}, g_brush);
-        g_brush->SetColor(kThumb);
+        g_brush->SetColor(g_accent);
         g_dc->FillEllipse(D2D1_ELLIPSE{D2D1_POINT_2F{tx, cy}, thumbR, thumbR}, g_brush);
     }
 }
@@ -748,7 +749,7 @@ static void DrawGear(float cx, float cy, float r, const D2D1_COLOR_F& c) {
 }
 
 static void SectionHeader(const wchar_t* s, float x, float y, float w) {
-    TextIn(s, g_tfSub, {x, y, x + w, y + 22.f}, kTextFaint);
+    TextIn(s, g_tfSub, {x, y, x + w, y + 22.f}, kTextDim);
 }
 
 static void DrawMonitorIcon(float cx, float cy, const D2D1_COLOR_F& c) {
@@ -803,28 +804,27 @@ static void DrawRow(const RowBox& rb, const CtDisplay& d) {
 }
 
 static void DrawSidebar() {
-    g_brush->SetColor({0.f, 0.f, 0.f, 0.16f});
-    g_dc->FillRectangle(D2D1_RECT_F{0.f, 0.f, kSidebarW, g_clientH}, g_brush);
+    // 侧栏直接坐在 Mica 上（Fluent 2：导航栏与标题栏同材质），仅一条分隔线
     g_brush->SetColor(kDivider);
     g_dc->DrawLine(D2D1_POINT_2F{kSidebarW, 0.f}, D2D1_POINT_2F{kSidebarW, g_clientH}, g_brush, 1.f);
 
     // 品牌区
     D2D1_RECT_F iconBox = {20.f, 22.f, 52.f, 54.f};
-    FillRound(iconBox, 9.f, WithAlpha(g_accent, 0.18f));
+    FillRound(iconBox, 8.f, WithAlpha(g_accent, 0.16f));
     DrawSun(36.f, 38.f, 9.f, g_accent);
     TextIn(L"Luma", g_tfSub, {60.f, 20.f, 196.f, 42.f}, kText);
     TextIn(L"亮度控制", g_tfSmall, {60.f, 41.f, 196.f, 59.f}, kTextFaint);
 
-    // 导航项
+    // 导航项（Fluent 2：选中项 = 3×16 强调色小胶囊 + 极轻背景）
     for (int i = 0; i < 3; ++i) {
         D2D1_RECT_F it = NavItemRect(i);
         bool sel = (g_page == i);
         bool hover = (g_navHover == i);
         if (sel) {
-            FillRound(it, 6.f, {1.f, 1.f, 1.f, 0.075f});
-            FillRound({it.left - 8.f, it.top + 11.f, it.left - 5.f, it.bottom - 11.f}, 1.5f, g_accent);
+            FillRound(it, 4.f, {1.f, 1.f, 1.f, 0.070f});
+            FillRound({it.left - 9.f, it.top + 12.f, it.left - 6.f, it.top + 28.f}, 1.5f, g_accent);
         } else if (hover) {
-            FillRound(it, 6.f, {1.f, 1.f, 1.f, 0.05f});
+            FillRound(it, 4.f, {1.f, 1.f, 1.f, 0.045f});
         }
         float cy = (it.top + it.bottom) * 0.5f;
         D2D1_COLOR_F ic = sel ? g_accent : kTextDim;
@@ -932,6 +932,11 @@ static void RenderMain() {
     }
 
     DrawSidebar();
+
+    // Fluent 2 内容层：Mica 之上的半透明 layer，只有左上角 8px 圆角（右/下延伸出屏幕外被裁掉）
+    FillRound({kSidebarW, 0.f, kWidth + 24.f, g_clientH + 24.f}, 8.f, kLayer);
+    g_brush->SetColor(kDivider);
+    g_dc->DrawLine(D2D1_POINT_2F{kSidebarW, 0.f}, D2D1_POINT_2F{kSidebarW, g_clientH}, g_brush, 1.f);
 
     const auto& list = BrightList();
     if (g_page == PG_SETTINGS) {
