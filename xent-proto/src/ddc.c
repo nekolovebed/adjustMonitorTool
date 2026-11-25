@@ -74,14 +74,23 @@ static BOOL CALLBACK mon_enum(HMONITOR hm, HDC hdc, LPRECT rc, LPARAM lp)
 
 void luma_ddc_init(LumaMon *m)
 {
-	memset(m, 0, sizeof(*m));
+	/* 只重置显示器相关字段，保留 UI/设置状态 */
+	m->n = 0;
+	for (int i = 0; i < LUMA_MAXMON; i++)
+	{
+		m->name[i][0] = 0;
+		m->bright[i]  = 0.0f;
+		m->maxv[i]    = 100;
+		m->h[i]       = NULL;
+	}
+
 	EnumDisplayMonitors(NULL, NULL, mon_enum, ( LPARAM ) m);
-	m->pos = 1;
+
 	if (m->n == 0)
 	{
-		m->n           = 1;
-		m->bright[0]   = 50.0f;
-		m->maxv[0]     = 100;
+		m->n         = 1;
+		m->bright[0] = 50.0f;
+		m->maxv[0]   = 100;
 		snprintf(m->name[0], sizeof(m->name[0]), "未检测到显示器");
 	}
 }

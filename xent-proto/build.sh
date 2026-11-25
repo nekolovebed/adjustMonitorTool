@@ -33,6 +33,9 @@ PY
 # 拷入原型源码
 rm -rf examples/luma_proto && mkdir -p examples/luma_proto
 cp "$HERE"/src/* examples/luma_proto/
+# 图标 + 版本资源放到工程根（rc 里引用 app.ico，windres cwd=工程根）
+cp "$HERE"/assets/app.ico "$WORK/app.ico"
+cp "$HERE"/assets/luma.rc "$WORK/luma.rc"
 
 # 注册构建目标
 python - "$WORK/xmake.lua" <<'PY'
@@ -45,7 +48,7 @@ if 'target("luma_proto")' not in s:
     add_deps("fluxent")
     add_includedirs("include")
     add_includedirs("examples/luma_proto")
-    add_files("examples/luma_proto/**.c")
+    add_files("examples/luma_proto/**.c", "luma.rc")
     add_syslinks("dxva2", "dwmapi", "shell32", "gdiplus", "ole32", "oleaut32", "user32", "gdi32")
     if is_plat("mingw") then
         add_ldflags("-Wl,--subsystem,windows", "-Wl,--gc-sections", { force = true })
