@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/nekolovebed/adjustMonitorTool)](https://github.com/nekolovebed/adjustMonitorTool/releases)
 
-一个 **约 476 KB 的单文件小工具**，用来调节 Windows「设置 → 系统 → 显示」里调不到的**外接显示器**亮度。
+一个 **约 478 KB 的单文件小工具**，用来调节 Windows「设置 → 系统 → 显示」里调不到的**外接显示器**亮度。
 
 笔记本内屏 Windows 自带的滑块可以调，外接屏不行 —— 因为那个滑块只走 ACPI/WMI 的内屏通道。外接屏必须走 **DDC/CI**，这个工具就是把这条通道做成一个直接可用的小窗。
 
@@ -19,12 +19,22 @@
 - 每 5 秒与硬件同步：用显示器实体按键改过亮度，滑杆会自动跟上
 - 托盘图标：单击显示/隐藏；右键为**自绘 Win11 圆角深色菜单**，带图标、悬停高亮，可快速 ±5%、进设置、退出（附图 `docs/menu.png`）
 - 热插拔显示器、切换投影（`Win+P`）后窗口自动适配
-- 主界面采用 Win11 **Fluent 卡片**布局：Segoe UI Variable 字体、圆角卡片、强调色图标胶囊、原生 **Mica** 材质 + 系统原生标题栏（按钮高亮、关闭变红都是系统的）
+- 主界面采用 **Win11 设置应用式两栏框架**：左侧导航（显示器 / 设置 / 关于）+ 右侧内容卡片；Segoe UI Variable 字体、圆角卡片、强调色图标胶囊、原生 **Mica** 材质 + 系统原生标题栏
 - 强调色跟随系统个性化设置
+
+## 三种形态
+
+| 文件 | 说明 | 体积 |
+| --- | --- | --- |
+| `Luma.exe` | **完整版**：主界面 + 设置 + 迷你调节条 + 托盘 + 热键 | 约 478 KB 单文件 |
+| `LumaTray.exe` | **后台轻量版**：默认不显示主窗口，只常驻托盘 + 全局热键 + 迷你调节条（点托盘图标才唤出主界面） | 约 478 KB 单文件 |
+| `winui/` | **WinUI 3 官方框架版**（Windows App SDK）：给需要“真·Win11 框架”的同学，体积/依赖更大，单独构建 | 见 `winui/README` |
+
+两个原生版本均**无需安装、无需运行库、不联网**，解压即用。
 
 ## 使用
 
-双击 `Luma.exe` 即可，**无需安装、无需运行库、不联网**。
+双击 `Luma.exe` 即可；若想开机后台静默运行，用 `LumaTray.exe`。
 
 | 操作 | 效果 |
 | --- | --- |
@@ -33,8 +43,8 @@
 | `Ctrl + Alt + ↑ / ↓` | 全局亮度 ±5% |
 | `Ctrl + Alt + B` | 唤出迷你亮度调节条（默认，可在设置里改） |
 | 迷你条右侧箭头 | 展开显示器列表，切换调光目标 |
-| 右下角「设置」按钮 | 打开设置（快捷键单独开关 / 自定义 / 调节条位置 / 开机自启） |
-| 标题栏 `—` `□` `✕` | 最小化 / 最大化 / 退出 |
+| 左侧导航「设置」 | 快捷键单独开关 / 自定义 / 调节条出现位置 / 开机自启 |
+| 标题栏 `—` `✕` | 最小化 / 关闭（关闭=退出到托盘） |
 | 托盘图标 | 单击显示/隐藏；右键打开 Win11 圆角菜单（±5% / 调节条 / 设置 / 退出） |
 | `F5` | 重新扫描显示器 |
 | `Esc` | 隐藏窗口（托盘图标可唤回） |
@@ -71,25 +81,26 @@
 bash build.sh
 ```
 
-产物在 `dist/Luma.exe`。
+产物在 `dist/Luma.exe`（完整版）与 `dist/LumaTray.exe`（后台轻量版）。
 
 依赖 `dwmapi d2d1 dwrite d3d11 dxgi dcomp dxva2 shell32 ole32 oleaut32 wbemuuid advapi32 gdi32 user32` —— 全部是 Windows 自带组件，静态链接 MinGW 运行库，发布时不需要带任何 DLL。
 
 ## 项目结构
 
 ```
-src/main.cpp        窗口、Direct2D 渲染、DirectComposition、交互、托盘、热键
+src/main.cpp        窗口、Win11 设置式两栏 UI、Direct2D 渲染、托盘菜单、热键、迷你调节条
 src/brightness.cpp  DDC/CI + WMI 调光后端
 src/app.rc|manifest 图标、版本信息、Per-Monitor V2 DPI 清单
 tools/mkicon.cpp    图标生成器（多尺寸 32bpp ICO，构建时调用）
 tools/rangeprobe.cpp DDC 读数诊断（排查某台显示器能不能调）
+winui/              WinUI 3（Windows App SDK）官方框架版，独立工程
 ```
 
-代码约 1900 行，无第三方库。
+原生版代码约 2000 行，无第三方库。
 
 ## 设置
 
-点主窗口右下角的「设置」按钮进入设置：
+点左侧导航栏的「设置」进入设置页：
 
 ![settings](docs/settings.png)
 
@@ -120,7 +131,7 @@ tools/rangeprobe.cpp DDC 读数诊断（排查某台显示器能不能调）
 本项目使用 [MIT License](LICENSE)。你可以自由使用、修改、再分发，**只需保留版权声明与本许可声明**（即「注明来源」）。
 
 - 本项目为**独立实现**，未使用、未复制任何第三方开源项目的代码。
-- 界面风格参考了 [FluentFlyout](https://github.com/unchihugo/FluentFlyout) 的视觉设计思路（该仓库为 **GPL-3.0** 许可，本项目**未复制其任何代码或资源**，仅借鉴「Win11 Fluent 浮层 + 卡片」的外观语言，全部界面由本项目用 Direct2D 自行绘制）。
+- 界面遵循 Windows 11 Fluent 设计语言（Fluent 卡片、Mica 材质、Segoe UI Variable），全部由本项目用 Direct2D 自行绘制。
 - 与任何第三方软件**无任何关联、无隶属关系**，不包含其任何代码、图标或资源。
 - 全部功能基于 Windows 公开 API（`dxva2.dll`、WMI、Direct2D、DirectComposition、DWM）。
 - 「Windows」是 Microsoft Corporation 的商标；文中提及的其他软件与硬件名称归各自所有者所有。本项目与 Microsoft 及各显示器厂商无隶属关系，也未获其背书。
