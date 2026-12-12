@@ -8,6 +8,3 @@ tools/*.exe
 *.o
 *.obj
 *.bmp
-
-# 本地工具与笔记
-.workbuddy/
